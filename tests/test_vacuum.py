@@ -76,6 +76,12 @@ class TestVacuumState:
         vac = SwitchBotS10Vacuum(mock_coordinator)
         assert vac.activity.value == "idle"
 
+    def test_activity_unknown_when_status_missing(self, mock_coordinator):
+        """A reply without a work status is unknown, not standby."""
+        mock_coordinator.data["work_status"] = None
+        vac = SwitchBotS10Vacuum(mock_coordinator)
+        assert vac.activity is None
+
     def test_activity_idle_when_standby(self, mock_coordinator):
         """Test the S10 standby state maps to IDLE instead of unknown."""
         mock_coordinator.data["work_status"] = WORK_STATUS_STANDBY

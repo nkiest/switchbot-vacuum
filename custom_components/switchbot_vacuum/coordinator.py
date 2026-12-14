@@ -915,7 +915,8 @@ class SwitchBotS10Coordinator(DataUpdateCoordinator):
         return {
             "online": props.get(PROP_ONLINE, False),
             "battery": props.get(PROP_BATTERY, 0),
-            "work_status": props.get(PROP_WORK_STATUS, 1),
+            # A missing status stays None (unknown); 1 now means standby, which would read as idle.
+            "work_status": props.get(PROP_WORK_STATUS),
             "error_code": props.get(PROP_ERROR_CODE, 0),
             "clean_mode": props.get(PROP_CLEAN_MODE, {}),
             "clean_summary": props.get(PROP_CLEAN_SUMMARY, {}),

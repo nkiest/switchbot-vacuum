@@ -1,8 +1,8 @@
 # SwitchBot Vacuum for Home Assistant
 
-> **Maintained fork:** This repository is [cgfm/switchbot-vacuum](https://github.com/cgfm/switchbot-vacuum), based on [jaco/switchbot-vacuum](https://github.com/jaco/switchbot-vacuum). Install this fork in HACS to receive this fork's releases. It includes the current-HA battery migration, S10 room-cache/credential repairs, and S10 map/route/position features.
+> **Maintained fork:** This repository is [nkiest/switchbot-vacuum](https://github.com/nkiest/switchbot-vacuum), a fork of [cgfm/switchbot-vacuum](https://github.com/cgfm/switchbot-vacuum), which is based on [jaco/switchbot-vacuum](https://github.com/jaco/switchbot-vacuum). It carries cgfm's work plus changes not yet released there (see the changelog). Install this fork in HACS to receive its releases. It includes the current-HA battery migration, S10 room-cache/credential repairs, and S10 map/route/position features.
 >
-> Version 0.5.0 was tested with Home Assistant 2026.10.4 and Python 3.14. Historical routes are supported; the position marker represents the last received pose during active tasks, not a guaranteed live position while docked. No account data, floorplans, robot identifiers or personal dashboards are included.
+> Version 0.6.0 adds the `get_last_route` service and two S10 work statuses; version 0.5.0 was tested with Home Assistant 2026.10.4 and Python 3.14. Historical routes are supported; the position marker represents the last received pose during active tasks, not a guaranteed live position while docked. No account data, floorplans, robot identifiers or personal dashboards are included.
 
 Custom [HACS](https://hacs.xyz/) integration for SwitchBot robot vacuums (S10 and compatible models) in Home Assistant.
 
@@ -57,9 +57,17 @@ Mop mode, two passes, multi-room cleaning order, multiple physical vacuums, and 
 
 1. Open HACS in Home Assistant
 2. Click the three dots menu → **Custom repositories**
-3. Add `https://github.com/cgfm/switchbot-vacuum` with category **Integration**
+3. Add `https://github.com/nkiest/switchbot-vacuum` with category **Integration**
 4. Search for "SwitchBot Vacuum" and install
 5. Restart Home Assistant
+
+Switching from cgfm/switchbot-vacuum (both install to `custom_components/switchbot_vacuum`, and the domain is the same, so the config entry and entities carry over). Keep the integration under Settings → Devices & services, and in this order:
+
+1. In HACS, remove the cgfm/switchbot-vacuum repository first (this deletes its files).
+2. Add `https://github.com/nkiest/switchbot-vacuum` as a custom repository and download it.
+3. Restart Home Assistant.
+
+Never remove the cgfm repository after step 2: that would delete the new files too.
 
 ### Manual
 
@@ -378,9 +386,9 @@ SDK initialization, TLS loading, archive parsing and PNG generation run in execu
 
 ## Fork development and release policy
 
-HACS follows releases from **cgfm/switchbot-vacuum**. Upstream changes are not automatically installed or merged into this fork. Reviewed changes are published as explicit release tags. The focused upstream repair branches remain independent from the fork's map/route extensions.
+HACS follows releases from **nkiest/switchbot-vacuum**. Upstream changes are not automatically installed or merged into this fork. Reviewed changes are published as explicit release tags. The focused upstream repair branches remain independent from the map/route extensions (cgfm's 0.5.0 work).
 
-For the isolated test environment used for 0.5.0:
+For the isolated test environment used for 0.5.0 and 0.6.0:
 
 ```sh
 python -m venv .venv

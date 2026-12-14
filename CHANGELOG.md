@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+First release from nkiest/switchbot-vacuum, a fork of cgfm/switchbot-vacuum: 0.5.0 plus the two changes below (cgfm/switchbot-vacuum#3, merged there but not released, and cgfm/switchbot-vacuum#2, still open there).
 
 - Add the `get_last_route` response service: the S10's last completed route as a list of points in the map frame, with the values needed to place them on the map image. The points are kept out of entity state.
 - Map two S10 work statuses that reported `unknown`: standby (1) is now `idle` and a pause on the way back to the dock (32) is now `paused`.
+- An S10 status reply without a work status now reads as unknown instead of falling back to status 1 (which would now mean idle).
 
 ## 0.5.0
 
