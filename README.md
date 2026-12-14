@@ -61,13 +61,14 @@ Mop mode, two passes, multi-room cleaning order, multiple physical vacuums, and 
 4. Search for "SwitchBot Vacuum" and install
 5. Restart Home Assistant
 
-Switching from cgfm/switchbot-vacuum (both install to `custom_components/switchbot_vacuum`, and the domain is the same, so the config entry and entities carry over). Keep the integration under Settings → Devices & services, and in this order:
+Switching from cgfm/switchbot-vacuum: Home Assistant's Marketplace (2026.11 and later) won't install this repository while cgfm's copy owns the `switchbot_vacuum` folder, and won't uninstall cgfm's copy while the integration has a config entry. A switch therefore means:
 
-1. In HACS, remove the cgfm/switchbot-vacuum repository first (this deletes its files).
-2. Add `https://github.com/nkiest/switchbot-vacuum` as a custom repository and download it.
-3. Restart Home Assistant.
+1. Note the integration's options and its devices' and entities' areas, names and labels, and any automations or cards that use them.
+2. Delete the SwitchBot Vacuum entry under Settings → Devices & services. This removes its devices and entities from Home Assistant.
+3. Uninstall cgfm/switchbot-vacuum in the Marketplace, add `https://github.com/nkiest/switchbot-vacuum` as a custom repository and install it.
+4. Restart Home Assistant, then add the integration again (your SwitchBot login).
 
-Never remove the cgfm repository after step 2: that would delete the new files too.
+Re-adding recreates the devices and entities, usually with the same entity IDs, but areas, names, labels, options and device-based automations need redoing. Switching on older HACS (before 2026.11) has not been tested. If you'd rather not redo this, staying on cgfm/switchbot-vacuum is fine.
 
 ### Manual
 
