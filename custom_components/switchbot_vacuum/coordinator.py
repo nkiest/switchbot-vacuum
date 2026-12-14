@@ -54,6 +54,7 @@ from .const import (
     TOKEN_REFRESH_SECONDS,
     UPDATE_INTERVAL_SECONDS,
 )
+from .job_record import job_stamp, latest_job, summarize_job
 from .k10_api import CLEAN_MODES, WONDER, K10Api, K10ProtocolError, room_names
 from .route_data import download_route, render_position
 
@@ -163,6 +164,13 @@ class SwitchBotS10Coordinator(DataUpdateCoordinator):
         self.map_data: dict[str, Any] | None = None
         self.map_updated: datetime | None = None
         self._last_route_attempt: float = 0
+        # The newest cleaning report, summarized (job_record.py); None until the first read.
+        self.last_job: dict[str, Any] | None = None
+        # The newest failed job among the reports that first appeared in the latest read that
+        # brought new ones: a failure followed by a newer job between two reads still counts.
+        self.failed_job: dict[str, Any] | None = None
+        self._newest_report: int | float | None = None
+        self._reports_failing = False
         self._route_refresh_lock = asyncio.Lock()
         self._map_bucket: str | None = None
         self._map_monitor_open = False
@@ -678,12 +686,12 @@ class SwitchBotS10Coordinator(DataUpdateCoordinator):
         if time.time() - self._position_received_at >= 60:
             self._clear_robot_position()
 
-    async def async_get_latest_clean_record(self) -> dict[str, Any] | None:
-        """Read the app's completed cleaning reports; never start a task."""
+    async def async_get_clean_records(self, page: int = 0) -> list[dict[str, Any]]:
+        """Read one page (20) of the app's cleaning reports, newest first; never start a task."""
         await self._ensure_token()
         async with async_get_clientsession(self.hass).post(
             f"{self.wonderlab_endpoint}/sweeper/v1/taskRecord/list",
-            headers=self._headers(), json={"deviceID": self.device_mac, "page": 0},
+            headers=self._headers(), json={"deviceID": self.device_mac, "page": page},
             timeout=aiohttp.ClientTimeout(total=API_TIMEOUT), allow_redirects=False,
         ) as response:
             if response.status != 200:
@@ -692,24 +700,59 @@ class SwitchBotS10Coordinator(DataUpdateCoordinator):
         if not isinstance(result, dict) or result.get("resultCode") != 200:
             raise UpdateFailed("Cleaning report request failed")
         data = result.get("data")
-        records = data.get("recordList", []) if isinstance(data, dict) else []
-        records = [r for r in records if isinstance(r, dict)
-                   and r.get("action") in ("clean_rooms", "clean_all", "clean_area", "clean_zone")
-                   and r.get("status") == 1 and isinstance(r.get("taskID"), str)
-                   and type(r.get("timestamp")) in (int, float)
-                   and isinstance(r.get("data"), dict)
-                   and isinstance(r["data"].get("resource"), str)]
-        return max(records, key=lambda r: r["timestamp"]) if records else None
+        if not isinstance(data, dict):  # a broken reply: keep the last job as it was
+            raise UpdateFailed("Cleaning report reply had no data")
+        # An empty history has not been seen; a missing or null list is taken to be one.
+        records = data.get("recordList")
+        if records is None:
+            return []
+        if not isinstance(records, list):
+            raise UpdateFailed("Cleaning report reply had no list")
+        return [r for r in records if isinstance(r, dict)]
+
+    def _set_last_job(self, records: list[dict[str, Any]]) -> None:
+        """Keep the newest report and any new failure; tell entities when either changes."""
+        if not records:  # an empty reply (never seen with a real history): keep what is known
+            return
+        newest = latest_job(records)
+        job, failed = summarize_job(newest), self.failed_job
+        stamp = job_stamp(newest)
+        if stamp is not None and (self._newest_report is None or stamp > self._newest_report):
+            # After a restart only the newest report counts; later, every report newer than the last read.
+            new = [newest] if self._newest_report is None else [
+                r for r in records if (job_stamp(r) or 0) > self._newest_report]
+            failures = [s for s in map(summarize_job, sorted(new, key=job_stamp)) if s and s["failed"]]
+            failed = failures[-1] if failures else None
+            self._newest_report = stamp
+        elif stamp is None:
+            failed = None
+        if job != self.last_job or failed != self.failed_job:
+            self.last_job, self.failed_job = job, failed
+            if self.data is not None:
+                self.async_update_listeners()
 
     async def async_refresh_last_route(self, force: bool = False) -> None:
-        """Fetch a new completed route, preserving the map if it fails."""
-        if self.map_data is None or self._map_stopping or self._route_refresh_lock.locked():
+        """Read the cleaning reports: keep the last job, then fetch a new route if the map is loaded."""
+        if self._map_stopping or self._route_refresh_lock.locked():
             return
         async with self._route_refresh_lock:
             self._last_route_attempt = time.time()
-            snapshot = self.map_data
             try:
-                record = await self.async_get_latest_clean_record()
+                records = await self.async_get_clean_records()
+            except Exception as exc:  # noqa: BLE001 - only the type is logged
+                # Once per outage as a warning, then at debug level (this runs every minute).
+                log = _LOGGER.debug if self._reports_failing else _LOGGER.warning
+                log('Failed to read cleaning reports (%s)', type(exc).__name__)
+                self._reports_failing = True
+                return  # The last job keeps its previous value.
+            self._reports_failing = False
+            self._set_last_job(records)
+            # Taken after the read: a map that loaded meanwhile (its own refresh found the lock held) is used.
+            snapshot = self.map_data
+            if snapshot is None:
+                return
+            try:
+                record = _latest_route_record(records)
                 if not record:
                     return
                 current = snapshot['attributes'].get('last_route', {})
@@ -908,7 +951,7 @@ class SwitchBotS10Coordinator(DataUpdateCoordinator):
         if time.time() - self._last_room_refresh > 86400:
             self.hass.async_create_task(self._background_room_refresh())
 
-        if not self._map_stopping and self.map_data is not None and time.time() - self._last_route_attempt > 60:
+        if not self._map_stopping and time.time() - self._last_route_attempt > 60:
             self._last_route_attempt = time.time()
             self._route_task = self.hass.async_create_task(self.async_refresh_last_route())
 
@@ -923,3 +966,14 @@ class SwitchBotS10Coordinator(DataUpdateCoordinator):
             "firmware": props.get(PROP_FIRMWARE, ""),
             "rooms": self._rooms,
         }
+
+
+def _latest_route_record(records: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Return the newest finished cleaning report that has a route file."""
+    records = [r for r in records if isinstance(r, dict)
+               and r.get("action") in ("clean_rooms", "clean_all", "clean_area", "clean_zone")
+               and r.get("status") == 1 and isinstance(r.get("taskID"), str)
+               and type(r.get("timestamp")) in (int, float)
+               and isinstance(r.get("data"), dict)
+               and isinstance(r["data"].get("resource"), str)]
+    return max(records, key=lambda r: r["timestamp"]) if records else None

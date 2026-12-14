@@ -123,6 +123,10 @@ def coordinator():
     coord._position_index = 0
     coord._position_key = None
     coord._position_received_at = 0
+    coord.last_job = None
+    coord._reports_failing = False
+    coord.failed_job = None
+    coord._newest_report = None
     coord.hass = MagicMock()
     async def executor(function, *args):
         return function(*args)
@@ -182,9 +186,9 @@ async def test_historical_route_refresh_retains_previous_image_on_failure(coordi
     coordinator._route_refresh_lock = asyncio.Lock()
     coordinator._last_route_attempt = 0
     coordinator._map_bucket = "test-bucket"
-    coordinator.async_get_latest_clean_record = AsyncMock(return_value=RECORD | {
-        "data": {"resource": "test-report.zip"}
-    })
+    coordinator.async_get_clean_records = AsyncMock(return_value=[RECORD | {
+        "action": "clean_all", "status": 1, "data": {"resource": "test-report.zip"}
+    }])
     coordinator.async_get_map_policy = AsyncMock(return_value=({}, "us-west-2"))
     coordinator.hass.async_add_executor_job = AsyncMock(side_effect=OSError("fake-private-url"))
     original = coordinator.map_data["image"]
@@ -205,9 +209,9 @@ async def test_historical_route_refresh_stores_points_outside_attributes(coordin
     coordinator._last_route_attempt = 0
     coordinator._map_bucket = "test-bucket"
     coordinator.data = None
-    coordinator.async_get_latest_clean_record = AsyncMock(return_value=RECORD | {
-        "data": {"resource": "test-report.zip"}
-    })
+    coordinator.async_get_clean_records = AsyncMock(return_value=[RECORD | {
+        "action": "clean_all", "status": 1, "data": {"resource": "test-report.zip"}
+    }])
     coordinator.async_get_map_policy = AsyncMock(return_value=({}, "us-west-2"))
     snapshot = coordinator.map_data
     rendered = route_data.render_report(snapshot, report([
@@ -244,9 +248,9 @@ async def test_report_for_another_map_keeps_the_loaded_route_points(coordinator)
     coordinator._route_refresh_lock = asyncio.Lock()
     coordinator._last_route_attempt = 0
     coordinator._map_bucket = "test-bucket"
-    coordinator.async_get_latest_clean_record = AsyncMock(return_value=RECORD | {
-        "data": {"resource": "test-report.zip"}
-    })
+    coordinator.async_get_clean_records = AsyncMock(return_value=[RECORD | {
+        "action": "clean_all", "status": 1, "data": {"resource": "test-report.zip"}
+    }])
     coordinator.async_get_map_policy = AsyncMock(return_value=({}, "us-west-2"))
     coordinator.hass.async_add_executor_job = AsyncMock(return_value={"status": "different_map"})
     await coordinator.async_refresh_last_route()

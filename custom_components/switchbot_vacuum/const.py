@@ -113,6 +113,8 @@ CLEAN_TYPE_SWEEP_MOP: Final = "sweep_mop"
 WORK_STATUS_FAULT: Final = 13
 
 # Error codes (property 1019) — from APK feature_sweeper (sweeperErrorEnd_XXXX)
+# The cleaning reports use codes in the same ranges, but the app's texts for them differ
+# (2006 is the anti-tangle brush in a report); report codes are named in job_record.py.
 # Codes with known descriptions from APK string analysis; unknown codes logged for discovery.
 ERROR_CODES: Final[dict[int, str]] = {
     0: "none",

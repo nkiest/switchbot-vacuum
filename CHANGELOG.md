@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- Add an S10 `last_job` sensor and a `last_job_failed` problem sensor. They read the app's cleaning history, which records why a job ended (`result`, error codes); the live error code (property 1019) did not change when the robot got stuck. Four report codes are named from the app's text: 2006, 2034, 3002, 3019.
+- Add a diagnostics download: robot status, the last job and the newest 20 cleaning reports, with the login, names, MAC address, rooms, map and positions left out.
+- The cleaning history is read about every 90 seconds even before the map loads (it was only read with a map).
+- The live error table (property 1019) is unchanged: its names for 2003 and 2006 differ from what the app shows for the same codes in a report, but nothing shows the two tables share codes.
+
 ## 0.6.0
 
 First release from nkiest/switchbot-vacuum, a fork of cgfm/switchbot-vacuum: 0.5.0 plus the two changes below (cgfm/switchbot-vacuum#3, merged there but not released, and cgfm/switchbot-vacuum#2, still open there).

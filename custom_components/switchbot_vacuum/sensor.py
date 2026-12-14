@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -89,6 +90,7 @@ async def async_setup_entry(
             SwitchBotCleanSummarySensor(coordinator, desc)
             for desc in CLEAN_SUMMARY_SENSORS
         )
+        entities.append(SwitchBotLastJobSensor(coordinator))
 
     async_add_entities(entities)
 
@@ -228,6 +230,39 @@ class SwitchBotVacuumError(CoordinatorEntity[SwitchBotS10Coordinator], SensorEnt
             ),
             "work_status": self.coordinator.data.get("work_status", 0),
         }
+
+
+class SwitchBotLastJobSensor(CoordinatorEntity[SwitchBotS10Coordinator], SensorEntity):
+    """How the newest job in the app's cleaning history ended (S10).
+
+    The state is the cloud's result, such as success, fail, fault_timeout or check_fail;
+    the attributes carry the codes, their names and the app's message for each known code.
+    A report appears when the robot goes to standby after the job, not when it stops.
+    """
+
+    _attr_icon = "mdi:clipboard-text-clock-outline"
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: SwitchBotS10Coordinator) -> None:
+        """Initialize."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.device_mac}_last_job"
+        self._attr_name = "Last job"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, coordinator.device_mac)},
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the job's result, or unknown before the first report is read."""
+        job = self.coordinator.last_job
+        return job["result"] if job else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the job's fields other than the result."""
+        job = self.coordinator.last_job
+        return {k: v for k, v in job.items() if k != "result"} if job else {}
 
 
 def _resolve_error(error_code: int) -> str:

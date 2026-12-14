@@ -2,7 +2,7 @@
 
 > **Maintained fork:** This repository is [nkiest/switchbot-vacuum](https://github.com/nkiest/switchbot-vacuum), a fork of [cgfm/switchbot-vacuum](https://github.com/cgfm/switchbot-vacuum), which is based on [jaco/switchbot-vacuum](https://github.com/jaco/switchbot-vacuum). It carries cgfm's work plus changes not yet released there (see the changelog). Install this fork in HACS to receive its releases. It includes the current-HA battery migration, S10 room-cache/credential repairs, and S10 map/route/position features.
 >
-> Version 0.6.0 adds the `get_last_route` service and two S10 work statuses; version 0.5.0 was tested with Home Assistant 2026.10.4 and Python 3.14. Historical routes are supported; the position marker represents the last received pose during active tasks, not a guaranteed live position while docked. No account data, floorplans, robot identifiers or personal dashboards are included.
+> Version 0.7.0 adds an S10 last-job sensor, a failed-job problem sensor and a diagnostics download; 0.6.0 added the `get_last_route` service and two S10 work statuses; version 0.5.0 was tested with Home Assistant 2026.10.4 and Python 3.14. Historical routes are supported; the position marker represents the last received pose during active tasks, not a guaranteed live position while docked. No account data, floorplans, robot identifiers or personal dashboards are included.
 
 Custom [HACS](https://hacs.xyz/) integration for SwitchBot robot vacuums (S10 and compatible models) in Home Assistant.
 
@@ -14,6 +14,7 @@ The official [SwitchBot Cloud integration](https://www.home-assistant.io/integra
 
 - **Vacuum entity** with full state reporting (cleaning, docked, paused, returning, idle)
 - **Error detection (S10)** — an error sensor with specific error types and a problem binary sensor for automations. K10+ error reporting is not implemented; see the model support table below.
+- **Failed jobs (S10)** — a last-job sensor and a `last_job_failed` problem sensor from the app's cleaning history, which records a stuck robot that the live error code does not show
 - **Room sensor entities** — one per room discovered from the vacuum's map
 - **Room-aware cleaning** — clean specific rooms by name or ID. S10 supports mode, suction, water level, passes, and order; K10+ EU supports vacuum/mop mode, suction, passes, and order. K10+ uses a disposable wipe with no water tank or pump.
 - **Automatic room discovery** — room names are downloaded from the vacuum's cloud map every 24 hours
@@ -172,6 +173,36 @@ The S10 error sensor state is one of:
 
 Both entities expose `error_code` (raw integer) and `error_type`/`error_description` as extra attributes.
 
+On the one S10 these were developed with, property 1019 read 6 in every state for weeks (docked, cleaning, and twice while stuck), so there `problem` stayed on and `error` never changed when the robot got stuck. If yours behaves the same, the last-job entities below catch those cases.
+
+### Last job (S10)
+
+The SwitchBot app's Cleaning History stores how every job ended. The integration reads the newest 20 entries about every 90 seconds (the same request it makes for the last route).
+
+| Entity | Type | Description |
+|--------|------|-------------|
+| `sensor.*.last_job` | Sensor | How the newest job ended: the cloud's `result`, such as `success`, `fail`, `fault_timeout`, `check_fail` or `button_recharge` |
+| `binary_sensor.*.last_job_failed` | Problem | ON when a job's result has the word `fail`, `failed`, `failure` or `fault` (not `no_fault`): the newest job, or one that failed before a newer job between two reads. OFF once a read brings new jobs and none failed |
+
+Attributes of `last_job`: `failed`, `action`, `source`, `started`, `duration_s`, `clean_time_s`, `area_m2`, `error_codes`, `errors` (names), `messages` (the app's text, for known codes) and `error_history` (code and seconds into the job; positions are left out). `last_job_failed` carries `result`, `started`, `errors` and `messages` of the failed job. After a restart only the newest job counts, so a failure followed by another job while Home Assistant was down is not flagged.
+
+A job's entry appears when the robot goes to standby afterwards. On the robot this was developed with, that was at once when it gave up on the way home, and about 10 minutes later in one stuck-brush case. A manual stop can carry an error code, so the problem sensor goes by the result, not the codes.
+
+Codes seen in job reports, named from the app's text for the same job (other codes show as `code_XXXX`):
+
+| Name | Code | App text |
+|------|------|----------|
+| `brush_tangled` | 2006 | Anti-Tangle Brush may be tangled with debris |
+| `dock_failed` | 2034 | Failed to dock Auto-empty Station |
+| `area_unreachable` | 3002 | Cannot reach the designated area |
+| `station_area_unreachable` | 3019 | Unable to access the area where the Auto-empty Station is located |
+
+2003 appeared in the error history of jobs where the app said "Robot suspended … move it to a new position", and together with 2008 when a recharge was refused ("Device error detected"); neither is named until a report pins it down.
+
+### Diagnostics
+
+Settings → Devices & services → SwitchBot Vacuum → ⋮ → Download diagnostics gives the robot's status, the last job and the newest 20 cleaning reports. The file is meant for bug reports, so it leaves out the login, the robot's names (the entry title and its device names), the MAC address, room names, map, positions and times of day (jobs carry their date only). It does show the names of the config entry's fields, the map's state flags and firmware version. In the reports, a field is shown only if its name is made of common field words; its value only if it is a small number, a code of up to four digits, a duration, or, under fields such as `result` or `msg`, text made only of fault words (place words like room, main or station never count). Everything else is replaced by a placeholder such as `<hidden>` or `<str>`, and unknown fields are counted, not named. Read it before you post it.
+
 ### Room sensors
 
 Each room discovered from the vacuum's map gets a sensor entity (e.g. `sensor.kitchen`, `sensor.bedroom`). The sensor value is the room name, and the `room_id` attribute contains the internal ID (S10: e.g. `ROOM_013`; K10+: e.g. `room1`).
@@ -310,6 +341,31 @@ automation:
             (code {{ state_attr('sensor.floor_cleaning_robot_s10_error', 'error_code') }})
 ```
 
+### Notify when a job fails (S10)
+
+```yaml
+automation:
+  - alias: "S10 job failed"
+    trigger:
+      # No "to:": this also fires on a second failure in a row (the state stays on, the attributes change)
+      - platform: state
+        entity_id: binary_sensor.floor_cleaning_robot_s10_last_job_failed
+    condition:
+      - condition: template
+        value_template: >
+          {{ is_state(trigger.entity_id, 'on')
+             and trigger.from_state.state not in ['unavailable', 'unknown'] }}
+    action:
+      - service: notify.mobile_app
+        data:
+          title: "SwitchBot S10 job failed"
+          message: >
+            {{ state_attr('binary_sensor.floor_cleaning_robot_s10_last_job_failed', 'messages') | join(', ')
+               or states('sensor.floor_cleaning_robot_s10_last_job') }}
+```
+
+The condition keeps a restart or a cloud outage (the sensor goes from unavailable or unknown to on) from repeating an old failure. The other side of that: a job that fails while Home Assistant or the cloud is down does not notify.
+
 ### Full clean when everyone leaves
 
 ```yaml
@@ -366,6 +422,7 @@ K10+ controls require an internet connection and use an unofficial cloud API, wh
 - Auth tokens are refreshed automatically every 1.5 hours
 - Room names are refreshed from the cloud map every 24 hours (or on demand via `force_refresh`); room refresh runs as a background task so it never blocks setup
 - For S10, error codes are read from device property 1019 and mapped to descriptive strings; unknown codes are logged as warnings so they can be reported and added
+- S10 job results come from the app's cleaning history (`taskRecord/list`), page 0, about every 90 seconds
 - Error code mappings were reverse-engineered from the SwitchBot APK's Flutter module (`feature_sweeper`, Qihoo 360 SDK)
 
 ## License
