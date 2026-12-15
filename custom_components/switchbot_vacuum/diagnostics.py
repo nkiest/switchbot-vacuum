@@ -107,9 +107,20 @@ def _public_job(job: dict[str, Any] | None, redactor: Redactor) -> dict[str, Any
     return out
 
 
+# Either up to four short parts (1, 1.2.3, v1.0.42), or exactly three short parts
+# followed by a 6-digit build (the S10's 1.1.062.260319).
+_VERSION_RE = r"[vV]?[0-9]{1,4}(?:(?:\.[0-9]{1,4}){0,3}|(?:\.[0-9]{1,4}){2}\.[0-9]{6})"
+
+
 def _version(value: Any) -> Any:
-    """Keep a firmware version such as 1.2.3; describe anything else."""
-    if isinstance(value, str) and re.fullmatch(r"[vV]?[0-9]{1,4}(\.[0-9]{1,4}){0,3}", value):
+    """Keep a firmware version such as 1.2.3 or 1.1.062.260319; describe anything else.
+
+    S10 builds end in a 6-digit build number, so a last part of exactly 6
+    digits is kept after exactly three short parts. A bare long number, a
+    5-digit last part such as a ZIP code, or 6 digits after only two parts
+    (a date or a postal code) is not taken as a version and is hidden.
+    """
+    if isinstance(value, str) and re.fullmatch(_VERSION_RE, value):
         return value
     return _plain(value) if not isinstance(value, str) else "<str>"
 

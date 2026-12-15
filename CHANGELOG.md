@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- The device page now shows the robot's new firmware version after an update. The version was set only when the integration loaded, so it kept the old one until a reload or restart. The integration now updates the device registry whenever the reported firmware changes, whichever entities are enabled.
+- Diagnostics now shows S10 firmware versions such as `1.1.062.260319`, which end in a 6-digit build number the version rule did not accept (they showed as `<str>`). Exactly 6 digits are accepted there, after exactly three short parts.
+- The integration now polls the robot even when all of its entities are disabled (the firmware sync is a coordinator listener). Disable the config entry to stop polling.
+
 ## 0.7.0
 
 - Add an S10 `last_job` sensor and a `last_job_failed` problem sensor. They read the app's cleaning history, which records why a job ended (`result`, error codes); the live error code (property 1019) did not change when the robot got stuck. Four report codes are named from the app's text: 2006, 2034, 3002, 3019.

@@ -410,3 +410,34 @@ def test_times_of_day_are_hidden_and_durations_shown():
         "startTime": "<hidden>", "endTime": "<hidden>", "time": "<hidden>", "<dropped keys>": 2}
     assert R.redact({"duration": 5_400_000, "cleanTime": 3_000_000, "timeMs": 25_549, "taskDuration": 60_000}) == {
         "duration": 5_400_000, "cleanTime": 3_000_000, "timeMs": 25_549, "taskDuration": 60_000}
+
+
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [
+        ("1.1.062.260319", True),
+        ("1.1.066.260512", True),
+        ("v1.2.3", True),
+        ("1.0.42", True),
+        ("7", True),
+        ("1.12345", False),
+        ("123456", False),
+        ("1.1.1.123456", True),
+        ("1.1.1.1.123456", False),
+        ("1.1.94110", False),
+        ("1.1.560001", False),
+        ("12.15.261215", False),
+        ("1.123456", False),
+        ("1.1.062.26031", False),
+        ("1.1.062.2603190", False),
+        ("1.1.062.123456789", False),
+        ("12345.1.1", False),
+        ("1.1.062.260319 ", False),
+    ],
+)
+def test_firmware_version_rule(value, kept):
+    from custom_components.switchbot_vacuum.diagnostics import _version
+
+    assert (_version(value) == value) is kept
+    if not kept:
+        assert _version(value) == "<str>"
